@@ -1,6 +1,5 @@
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
 
@@ -12,7 +11,7 @@ def clean(text):
     return text.lower().replace(",", " ").split()
 
 
-# --- Find the pitcher (only ONCE) ---
+#Find the pitcher (only once)
 name = input("Pitcher name: ")
 typed = clean(name)
 names = data["player_name"].dropna().unique()
@@ -23,7 +22,7 @@ if not matches:
 pitcher = data[data["player_name"].isin(matches)].copy()
 print("Pitcher:", ", ".join(matches))
 
-# --- Put pitches in the order they were thrown ---
+# Put pitches in the order they were thrown
 pitcher = pitcher.sort_values(["game_date", "game_pk", "at_bat_number", "pitch_number"])
 
 # Previous pitch, and the one before that, in the same at-bat
@@ -56,14 +55,28 @@ features = [
 X = pd.get_dummies(pitcher[features], columns=["prev_pitch", "prev_pitch_2", "count"])
 y = pitcher["pitch_type"]
 
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+# --- Split by GAME: learn from his earlier games, test on his latest 20% ---
+# A random split would let the model study pitches from the same games it's tested on.
+# (pitcher is already sorted by date, so games is oldest -> newest)
+games = pitcher["game_pk"].unique()
+if len(games) < 2:
+    print("Need at least 2 games to train and test. Found:", len(games))
+    exit()
+n_test = max(1, round(len(games) * 0.2))
+is_test = pitcher["game_pk"].isin(games[-n_test:])
+
+X_train, X_test = X[~is_test], X[is_test]
+y_train, y_test = y[~is_test], y[is_test]
 
 # max_depth=8 keeps trees simple so it learns patterns instead of memorizing
 model = RandomForestClassifier(n_estimators=200, max_depth=8, random_state=42)
 model.fit(X_train, y_train)
 
 accuracy = accuracy_score(y_test, model.predict(X_test))
-baseline = y_test.value_counts(normalize=True).max()  # always guess his favorite pitch
+
+# Baseline: always guess his favorite pitch, picked from the training games only
+favorite = y_train.value_counts().idxmax()
+baseline = (y_test == favorite).mean()
 
 # Top 2: was the real pitch one of its 2 best guesses?
 probs = model.predict_proba(X_test)
@@ -71,6 +84,7 @@ top2_names = model.classes_[np.argsort(probs, axis=1)[:, -2:]]
 top2 = np.mean([actual in guesses for actual, guesses in zip(y_test, top2_names)])
 
 print("Pitches used:", len(pitcher))
+print("Trained on", len(games) - n_test, "earlier games, tested on the latest", n_test)
 print("Model accuracy:   ", round(accuracy * 100, 1), "%")
 print("Top-2 accuracy:   ", round(top2 * 100, 1), "%")
 print("Always-guess-his-favorite baseline:", round(baseline * 100, 1), "%")
