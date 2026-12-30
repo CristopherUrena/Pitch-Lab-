@@ -2,22 +2,34 @@
 # It downloads MLB pitch-by-pitch data from Baseball Savant.
 from pybaseball import statcast
 
-# Download every pitch thrown on July 4, 2025. 
+
+
+
+
+# Pull every pitch for the 2026 season with spring training included. 
 # start_dt and end_dt are set for the day to pull the data. 
-data = statcast(start_dt= "2025-07-04", end_dt = "2025-07-04")
-# How many pitches we got back
-print(len(data),"pitches")
+data = statcast(start_dt= "2026-03-01", end_dt = "2026-10-01")
 
-# Show the first 5 rows to see what the data looks like. 
-print(data.head())
+# Keep only regular season games ("R")
+# game_type is "S" for spring training and the other for playoffs
 
-# Count many times each pitch type was thrown 
-# FF = four-seam fastball, SL = slider, FC = cutter, CH = Changeup , CU = Curveball 
-print(data["pitch_type"].value_counts())
+data = data[data["game_type"] == "R"]
 
-#Average Speed for each pitch type, slowes to fastes: 
-# 1. groupby("pitch_type") puts the pitches into one pile per pitch type 
-# 2. ["release_speed"] looks only at how fast the ball left the hand (mph)
-# 3. Take the average speed of each pile 
-# 4. .sort_values() lines them up from slowest to fastest 
-print(data.groupby("pitch_type")["release_speed"].mean().sort_values())
+# Keep only the columns we need
+columns = [
+    "player_name", "pitch_type", "pitch_name",
+    "release_speed", "release_spin_rate", "pfx_x", "pfx_z",
+    "release_extension", "release_pos_x", "release_pos_z", "spin_axis",
+    "game_date",
+    
+    #Situation data 
+    "balls", "strikes","outs_when_up", "inning",
+    "stand", "on_1b", "on_2b", "on_3b" ,
+    #lets me put the pitches in the order they were thrown
+    "game_pk", "at_bat_number", "pitch_number",
+]
+data = data[columns]
+
+# Save the data for train_model and pitch_counts
+data.to_csv("pitch_data.csv", index = False)
+print("Saved", len(data), "pitches to pitch_data.csv")
